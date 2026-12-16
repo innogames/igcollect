@@ -54,11 +54,16 @@ def parse_uma_zones():
 def main():
     args = parse_args()
     template = args.prefix + '.{} {} ' + str(int(time()))
+    # PCPU zones report the per-CPU item size; each item exists on every CPU
+    _clear_errno()
+    ncpu = sysctl.filter('kern.smp.maxid')[0].value + 1
 
     for zone, values in parse_uma_zones().items():
         count = values.get('stats.current')
         size = values.get('keg.rsize') or values.get('size')
         if count is not None and size is not None:
+            if 'PCPU' in str(values.get('flags', '')):
+                size *= ncpu
             print(template.format(zone, count * size))
 
 
