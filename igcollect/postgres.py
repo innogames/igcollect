@@ -240,6 +240,23 @@ def main():
                 if value is not None:
                     print(template.format(postfix, key, value))
 
+        # WAL activity (cluster-wide): records, full page images and bytes
+        # generated, plus how often WAL buffers were written/synced.
+        # pg18 dropped wal_write/wal_sync/*_time (moved to pg_stat_io).
+        if version >= 140000:
+            for line in execute(conn, (
+                    'SELECT * FROM pg_stat_wal'
+            )):
+                for key, value in line.items():
+                    if value is None:
+                        continue
+                    if key == 'stats_reset':
+                        value = int(value.timestamp())
+                    # wal_bytes -> database.wal.bytes
+                    if key.startswith('wal_'):
+                        key = key[len('wal_'):]
+                    print(template.format('database.wal', key, value))
+
          # Replication
         for line in execute(conn, (
                 'SELECT client_hostname as hostname, '
