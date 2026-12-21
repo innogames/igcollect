@@ -5,6 +5,8 @@ Copyright (c) 2025 InnoGames GmbH
 """
 
 from argparse import ArgumentParser
+from datetime import datetime
+from decimal import Decimal
 from time import time
 
 from psycopg2 import connect
@@ -147,7 +149,9 @@ def main():
                 'SELECT * FROM pg_stat_bgwriter'
         )):
             for key, value in line.items():
-                print(template.format('bgwriter', key, value))
+                value = to_metric_value(value)
+                if value is not None:
+                    print(template.format('bgwriter', key, value))
 
         # table size
         for line in execute(conn, ('''
@@ -237,6 +241,8 @@ def main():
                                         'wal',
                                         'archiver')
             for key, value in line.items():
+                # last_archived_wal/last_failed_wal are WAL file names: dropped
+                value = to_metric_value(value)
                 if value is not None:
                     print(template.format(postfix, key, value))
 
@@ -248,10 +254,9 @@ def main():
                     'SELECT * FROM pg_stat_wal'
             )):
                 for key, value in line.items():
+                    value = to_metric_value(value)
                     if value is None:
                         continue
-                    if key == 'stats_reset':
-                        value = int(value.timestamp())
                     # wal_bytes -> database.wal.bytes
                     if key.startswith('wal_'):
                         key = key[len('wal_'):]
@@ -268,6 +273,20 @@ def main():
                                     )
             print(template.format(postfix, line['hostname'].replace('.', '_'),
                                   line['replay_lag']))
+
+
+def to_metric_value(value):
+    """Return value in a form Graphite accepts, or None to skip it
+
+    Timestamps become unix timestamps; strings (e.g. WAL file names) and
+    NULLs are not valid metric values and are skipped.
+    """
+    if isinstance(value, datetime):
+        return int(value.timestamp())
+    if isinstance(value, (int, float, Decimal)):
+        return value
+    return None
+
 
 def get_postgres_version(conn) -> int:
     """Fetch the PostgreSQL version number."""
